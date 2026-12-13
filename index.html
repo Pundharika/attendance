@@ -208,6 +208,7 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 <script src="config.js"></script>
 <script>
 (() => {
+if (window.top !== window.self){ try { window.top.location = window.self.location.href; } catch(_){} document.documentElement.innerHTML = ''; return; }
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad = n => String(n).padStart(2,'0');
@@ -228,10 +229,12 @@ const dur = m => m > 0 ? `${Math.floor(m/60)}:${pad(Math.round(m%60))}` : '–';
 const hrs = m => (m/60).toFixed(1);
 const dayDate = dk => new Date(dk + 'T00:00:00Z');
 const dowOf = dk => dayDate(dk).getUTCDay();
-const thDay = dk => new Intl.DateTimeFormat('th-TH',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}).format(dayDate(dk));
-const thDate = dk => new Intl.DateTimeFormat('th-TH',{timeZone:'UTC',day:'numeric',month:'short',year:'2-digit'}).format(dayDate(dk));
-const thFull = t => new Intl.DateTimeFormat('th-TH',{timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(t));
-const thMonth = mk => new Intl.DateTimeFormat('th-TH',{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(mk+'-15T00:00:00Z'));
+/* จัดรูปแบบวันที่แบบไม่ล้ม: ถ้าข้อมูลวันที่ผิด แสดงข้อความเดิมแทน */
+const fmtSafe = (opts, d, raw) => { try { return isNaN(d) ? String(raw ?? '') : new Intl.DateTimeFormat('th-TH', opts).format(d); } catch(_){ return String(raw ?? ''); } };
+const thDay = dk => fmtSafe({timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}, dayDate(dk), dk);
+const thDate = dk => fmtSafe({timeZone:'UTC',day:'numeric',month:'short',year:'2-digit'}, dayDate(dk), dk);
+const thFull = t => fmtSafe({timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'long',year:'numeric'}, new Date(t), t);
+const thMonth = mk => fmtSafe({timeZone:'UTC',month:'long',year:'numeric'}, new Date(mk+'-15T00:00:00Z'), mk);
 const daysIn = mk => { const [y,m] = mk.split('-').map(Number); return new Date(Date.UTC(y,m,0)).getUTCDate(); };
 const shiftMonth = (mk, n) => { const [y,m] = mk.split('-').map(Number); const d = new Date(Date.UTC(y, m-1+n, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}`; };
 /* ประเภทการลาตาม พ.ร.บ.คุ้มครองแรงงาน (รวมฉบับที่ 9 พ.ศ. 2568)
@@ -394,7 +397,7 @@ function renderHeader(){
   $('#who').innerHTML = S.uid ? `${S.photo ? `<img src="${esc(S.photo)}" alt="" referrerpolicy="no-referrer">` : ''}<span class="nm">${esc(name(S.uid))}</span><span class="role ${S.isAdmin?'hr':''}">${S.isAdmin ? 'ผู้ดูแล' : 'พนักงาน'}</span><button class="btn sm ghost" data-act="signout">ออกจากระบบ</button>` : '';
   if (!S.uid){ $('#tabs').innerHTML = ''; return; }
   const pc = S.isAdmin ? pendingCount() : 0;
-  $('#tabs').innerHTML = tabsList().map(([k,l]) => `<button class="tab" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab===k}">${l}${k==='approve' && pc ? `<span class="n">${pc}</span>` : ''}</button>`).join('');
+  $('#tabs').innerHTML = tabsList().map(([k,l]) => `<button class="tab" role="tab" data-act="tab" data-tab="${k}" aria-selected="${S.tab===k}">${l}${k==='approve' && pc ? `<span class="n">${pc}</span>` : ''}${k==='emps' && (S.pendEmps||[]).length ? `<span class="n">${S.pendEmps.length}</span>` : ''}</button>`).join('');
 }
 function body(){
   if (S.err === 'config') return notice('ยังไม่ได้ตั้งค่าระบบ', 'เปิดไฟล์ config.js แล้ววาง API_URL (ลิงก์ Web app ของ Apps Script) และ CLIENT_ID ตามคู่มือ');
@@ -420,6 +423,12 @@ const notice = (t, p) => `<div class="notice"><h3>${t}</h3><p>${p}</p></div>`;
 const loading = () => S.loadErr ? `<div class="notice"><h3>โหลดข้อมูลไม่สำเร็จ</h3><p>${esc(S.loadErr)}</p><p><button class="btn sm" data-act="retry">ลองใหม่</button></p></div>` : S.slow ? notice('ยังเชื่อมต่อข้อมูลไม่ได้', 'ตรวจสอบอินเทอร์เน็ต ระบบจะลองเชื่อมต่อใหม่ให้อัตโนมัติ') : `<div class="card"><div class="skel" style="width:40%"></div><div class="skel" style="width:75%"></div><div class="skel" style="width:60%"></div></div>`;
 
 /* ---------- register ---------- */
+function vPending(){
+  return `<div class="card list" style="max-width:520px"><h2>รอผู้ดูแลอนุมัติ</h2>
+    <p class="sub">ลงทะเบียนแล้วในชื่อ <b>${esc(fullName(S.me))}</b> ทีม ${esc(S.me.team||'–')} (${esc(S.email)})</p>
+    <p class="small" style="margin:0">ผู้ดูแลต้องอนุมัติการลงทะเบียนก่อน จึงจะยื่นใบลาได้ แจ้งหัวหน้าหรือผู้ดูแลระบบ แล้วกดปุ่มด้านล่างเมื่อได้รับอนุมัติ</p>
+    <div><button class="btn" data-act="retry">ตรวจสอบอีกครั้ง</button></div></div>`;
+}
 function vRegister(){
   return `<div class="card" style="max-width:520px">
     <h2>ลงทะเบียนพนักงาน</h2>
@@ -438,6 +447,7 @@ function vRegister(){
 function vPunch(){
   if (S.me === undefined) return loading();
   if (S.me === null) return vRegister();
+  if (S.me.status === 'pending' && !S.isAdmin) return vPending();
   const dk = dKey(Date.now()); const rec = (S.myCur.days||{})[dk.slice(8)]; const c = calcDay(rec);
   const lmap = leaveMapFor(myLvFor(dk), myApFor(dk), dk.slice(0,7)); const L = lmap[dk];
   let state = '';
@@ -529,6 +539,7 @@ function usage(lvDoc, apvDoc){
 function vLeave(){
   if (S.me === undefined) return loading();
   if (S.me === null) return vRegister();
+  if (S.me.status === 'pending' && !S.isAdmin) return vPending();
   const fy = S.myFy || (S.myFy = S.year);
   const lvY = (S.myLvAll || {})[fy] || {items:{}}, apY = (S.myApvAll || {})[fy] || {items:{}};
   const fys = [...new Set([S.year, ...Object.keys(S.myLvAll || {})])].sort().reverse();
@@ -741,8 +752,16 @@ function vDetail(uid, mk){
 }
 
 /* ---------- admin: employees ---------- */
+function vPendingEmps(){
+  const list = S.pendEmps || []; if (!list.length) return '';
+  return `<section class="notice list"><div><h3>รออนุมัติการลงทะเบียน (${list.length})</h3><p>ตรวจว่าเป็นพนักงานจริงจากอีเมลก่อนอนุมัติ ปฏิเสธ = ลบรายชื่อนี้ออก</p></div>
+    <div class="list">${list.map(e => `<div class="item"><div class="grow"><div class="t">${esc(fullName(e) || '–')} <span class="small muted">· ${esc(e.team||'–')}</span></div>
+      <div class="small mono">${esc(e.email)}</div><div class="small muted">ลงทะเบียน ${e.joinedAt ? thDate(dKey(e.joinedAt)) + ' ' + hm(e.joinedAt) + ' น.' : ''}</div></div>
+      <div class="row"><button class="btn sm ok" data-act="approveEmp" data-email="${esc(e.email)}" data-ok="1">อนุมัติ</button><button class="btn sm bad" data-act="approveEmp" data-email="${esc(e.email)}" data-ok="0">ปฏิเสธ</button></div></div>`).join('')}</div></section>`;
+}
 function vEmps(){
-  if (!S.emps.length) return noEmps();
+  if (!S.emps.length && !(S.pendEmps||[]).length) return noEmps();
+  if (!S.emps.length) return vPendingEmps();
   const q = (S.empQ || '').trim().toLowerCase();
   const list = shown().filter(e => !q || (fullName(e) + ' ' + (e.email||'') + ' ' + (e.team||'')).toLowerCase().includes(q));
   const rows = list.map(e => { useSched(e.id); const sc = sch(); const j = e.joinedAt ? dKey(e.joinedAt) : '';
@@ -751,7 +770,7 @@ function vEmps(){
       <td>${sc.custom ? '<span class="chip info">เฉพาะคน</span>' : '<span class="chip">มาตรฐาน</span>'}${S.admins.includes(e.email) || OWNER_LIST.includes(e.email) ? ' <span class="chip stamp">ผู้ดูแล</span>' : ''}</td>
       <td class="small muted">${j ? thDate(j) : ''}</td>
       <td><button class="btn sm ${S.empEdit===e.id?'primary':''}" data-act="editEmp" data-uid="${e.id}">แก้ไข</button></td></tr>`; }).join('');
-  return `<div class="row between"><div><h2>รายชื่อพนักงาน</h2><p class="sub">ลงทะเบียนแล้ว ${S.emps.length} คน · กำหนดเวลาเข้า-ออกงานแยกรายคนได้</p></div>
+  return `${vPendingEmps()}<div class="row between"><div><h2>รายชื่อพนักงาน</h2><p class="sub">ลงทะเบียนแล้ว ${S.emps.length} คน · กำหนดเวลาเข้า-ออกงานแยกรายคนได้</p></div>
     <div class="row">${teamFilter()}<input id="empQ" type="search" placeholder="ค้นหาชื่อหรืออีเมล" value="${esc(S.empQ||'')}" style="width:200px"></div></div>
   ${S.empEdit && S.emps.some(e => e.id === S.empEdit) ? vEmpForm(S.empEdit) : ''}
   <div class="tbl"><table><thead><tr><th>ชื่อ-นามสกุล</th><th>ทีม</th><th>อีเมล</th><th class="num">เวลางาน</th><th>วันทำงาน</th><th class="num">พัก (นาที)</th><th>รูปแบบ</th><th>ลงทะเบียน</th><th></th></tr></thead>
@@ -783,7 +802,7 @@ function vEmpForm(uid){
 
 /* ---------- admin: approve ---------- */
 /* ---------- admin: calendar ---------- */
-const addDays = (dk, n) => new Date(dayDate(dk).getTime() + n * 864e5).toISOString().slice(0,10);
+const addDays = (dk, n) => { const t = dayDate(dk).getTime() + n * 864e5; return isNaN(t) ? String(dk) : new Date(t).toISOString().slice(0,10); };
 const firstName = uid => { const e = empInfo(uid); return e.first || name(uid); };
 /* ใบลาที่อนุมัติแล้วหรือรออนุมัติ ของพนักงานที่แสดงอยู่ (ตามตัวกรองทีม) ในปี y */
 function calItems(y){
@@ -977,8 +996,8 @@ function vSettings(){
     <div class="tbl"><table><thead><tr><th>ประเภท</th><th>มาตรา</th><th>นับสิทธิ์</th><th class="num">ลาได้สูงสุด (วัน)</th><th class="num">ได้ค่าจ้างสูงสุด (วัน)</th><th class="num">อัตราค่าจ้าง %</th></tr></thead><tbody>
     ${Object.keys(LV).map(k => { const d = LV[k], v = c.leave[k]; const val = x => x === null || x === undefined ? '' : x;
       return `<tr><td>${d.n}</td><td class="law">${d.law||'–'}</td><td class="small muted">${d.per==='event'?'ต่อครั้ง':'ต่อปี'}${d.count==='cal'?' · รวมวันหยุด':''}</td>
-      <td><input type="number" id="sLc_${k}" min="0" max="365" step="0.5" value="${val(v.cap)}" placeholder="ตามจริง" style="width:96px;text-align:right"></td>
-      <td><input type="number" id="sLp_${k}" min="0" max="365" step="0.5" value="${val(v.paid)}" placeholder="ทุกวัน" style="width:96px;text-align:right"></td>
+      <td><input type="number" id="sLc_${k}" min="0" max="365" step="0.5" value="${esc(val(v.cap))}" placeholder="ตามจริง" style="width:96px;text-align:right"></td>
+      <td><input type="number" id="sLp_${k}" min="0" max="365" step="0.5" value="${esc(val(v.paid))}" placeholder="ทุกวัน" style="width:96px;text-align:right"></td>
       <td><input type="number" id="sLr_${k}" min="0" max="100" step="1" value="${+v.pay}" style="width:80px;text-align:right"></td></tr>`; }).join('')}
     </tbody></table></div>
     <p class="small muted" style="margin:0">ลาคลอด: นายจ้างจ่าย 60 วันแรก ส่วนที่เหลือผู้ประกันตนอาจได้จากประกันสังคม · ลาดูแลบุตรเจ็บป่วย/พิการ เป็นสิทธิ์เพิ่มจากลาคลอด · ลาช่วยเหลือภริยาคลอด ต้องใช้ก่อนหรือภายใน 90 วันหลังคลอด</p>
@@ -1027,6 +1046,8 @@ async function api(action, args){
   return j.data;
 }
 const ERR = {
+  not_approved:'การลงทะเบียนของคุณรอผู้ดูแลอนุมัติ', rate_limited:'ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่', too_many_pending:'มีใบลารออนุมัติครบ 20 ใบแล้ว รอผู้ดูแลพิจารณาก่อน',
+  server_error:'เกิดข้อผิดพลาดที่เซิร์ฟเวอร์ ลองใหม่อีกครั้ง',
   network:'ไม่มีการเชื่อมต่ออินเทอร์เน็ต ลองใหม่อีกครั้ง', server:'เซิร์ฟเวอร์ไม่ตอบสนอง ลองใหม่อีกครั้ง', auth:'กรุณาเข้าสู่ระบบอีกครั้ง', forbidden:'บัญชีนี้ไม่มีสิทธิ์ทำรายการนี้',
   already_in:'วันนี้บันทึกเวลาเข้างานไปแล้ว', no_in:'ยังไม่ได้บันทึกเวลาเข้างานวันนี้', not_registered:'ลงทะเบียนก่อนใช้งาน', already_registered:'บัญชีนี้ลงทะเบียนแล้ว',
   already_decided:'ใบลานี้ถูกพิจารณาแล้ว ยกเลิกไม่ได้', bad_dates:'ตรวจสอบวันที่ลา ใบลาต้องอยู่ในปีงบประมาณเดียวกัน', not_found:'ไม่พบรายการนี้ อาจถูกลบไปแล้ว', bad_team:'เลือกทีมให้ถูกต้อง', name_required:'กรอกชื่อและนามสกุล', bad_schedule:'ตรวจสอบเวลางานและวันทำงาน', attendance_off:'ระบบยังไม่เปิดใช้การลงเวลา',
@@ -1036,7 +1057,8 @@ function dbErr(e){ const c = e && e.code; return ERR[c] || ('ทำรายก�
 /* ---------- แปลงข้อมูลเป็นโครงสร้างที่หน้าจอใช้ ---------- */
 function toLeaves(list){
   const lv = {}, ap = {};
-  for (const d of list){ if (!d.from) continue; const y = fyOf(d.from);
+  const okDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !isNaN(dayDate(v)) && dayDate(v).toISOString().slice(0,10) === v;
+  for (const d of list){ if (!okDay(d.from) || !okDay(d.to)){ console.warn('ข้ามใบลาที่วันที่ไม่ถูกต้อง', d.id); continue; } const y = fyOf(d.from);
     const L = {type:d.type, from:d.from, to:d.to, reason:d.reason||'', createdAt:d.createdAt||''}; if (d.half) L.half = true; if (d.cancelled) L.cancelled = true;
     ((lv[y] ||= {items:{}}).items)[d.id] = L; ap[y] ||= {items:{}};
     if (d.status) ap[y].items[d.id] = {status:d.status, note:d.note||'', at:d.decidedAt||'', by:d.decidedBy||'', rec:d.recordedBy||''};
@@ -1063,7 +1085,8 @@ async function loadAdmin(force){
   try {
     const d = await api('adminLoad', {month:S.adminMonth});
     const ti = t => { const i = TEAMS.indexOf(t); return i < 0 ? 99 : i; };
-    S.emps = (d.emps || []).sort((a,b) => ti(a.team) - ti(b.team) || fullName(a).localeCompare(fullName(b), 'th'));
+    const all = (d.emps || []).sort((a,b) => ti(a.team) - ti(b.team) || fullName(a).localeCompare(fullName(b), 'th'));
+    S.emps = all.filter(e => e.status !== 'pending'); S.pendEmps = all.filter(e => e.status === 'pending');
     S.admins = d.admins || []; OWNER_LIST = d.owners || OWNER_LIST;
     S.m = {};
     for (const [mk, byEmail] of Object.entries(d.months || {})) for (const e of S.emps) (S.m[e.id] ||= {})[mk] = byEmail[e.id] || {days:{}};
@@ -1107,7 +1130,7 @@ function renderGoogleButton(){
 function boot(){
   if (!window.API_URL || String(window.API_URL).includes('PASTE') || !window.CLIENT_ID || String(window.CLIENT_ID).includes('PASTE')){ S.err = 'config'; return render(); }
   const ready = () => {
-    google.accounts.id.initialize({client_id: window.CLIENT_ID, callback: onCredential, auto_select: true, cancel_on_tap_outside: false, use_fedcm_for_prompt: true});
+    google.accounts.id.initialize({client_id: window.CLIENT_ID, callback: onCredential, auto_select: false, cancel_on_tap_outside: false, use_fedcm_for_prompt: true});
     if (TOKEN && jwtPayload(TOKEN).exp * 1000 > Date.now() + 60000) startSession(); else signedOut(false);
   };
   if (window.google && google.accounts) ready();
@@ -1141,6 +1164,14 @@ document.addEventListener('click', async ev => {
   if (a === 'myMonth'){
     const mk = shiftMonth(S.view, +b.dataset.n); if (mk > S.curMk) return; S.view = mk; render();
     if (mk !== S.curMk && S.myOther[mk] === undefined){ try { S.myOther[mk] = await api('myMonth', {month:mk}); } catch(e){ S.myOther[mk] = {days:{}}; toast(dbErr(e)); } render(); }
+    return;
+  }
+  if (a === 'approveEmp'){
+    const ok = b.dataset.ok === '1';
+    if (!ok && !b.dataset.sure){ b.dataset.sure = '1'; b.textContent = 'ยืนยันปฏิเสธ'; return; }
+    b.disabled = true;
+    try { await api('approveEmp', {email:b.dataset.email, approve:ok}); toast(ok ? 'อนุมัติการลงทะเบียนแล้ว' : 'ปฏิเสธและลบรายชื่อแล้ว'); await loadAdmin(true); }
+    catch(e){ b.disabled = false; toast(dbErr(e)); }
     return;
   }
   if (a === 'rpKind'){ rpState().kind = b.dataset.k; return render(); }
@@ -1317,7 +1348,7 @@ document.addEventListener('submit', async ev => {
 
 /* ---------- CSV ---------- */
 function exportCsv(kind){
-  const mk = S.adminMonth; const q = v => `"${String(v ?? '').replace(/"/g,'""')}"`; let lines = [];
+  const mk = S.adminMonth; const q = v => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g,'""')}"`; }; let lines = [];
   const p = rpPeriod(); let fname = '';
   if (kind === 'list'){
     lines.push([q('รายการใบลา'), q(p.title), q(p.sub)].join(','), '');
