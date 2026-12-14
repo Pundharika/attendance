@@ -183,7 +183,15 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .qbar{height:6px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:8px}
 .qbar i{display:block;height:100%;background:var(--accent)}
 .qalert{border-left:4px solid var(--warn)} .qalert.bad{border-left-color:var(--bad)} .qalert.ok{border-left-color:var(--ok);padding:10px 14px}
-.qbar.full i{background:var(--bad)}
+.quota .card.qs-near{background:color-mix(in srgb,#ca8a04 10%,var(--surface));border-color:color-mix(in srgb,#ca8a04 45%,var(--line))}
+.quota .card.qs-warn{background:color-mix(in srgb,var(--warn) 12%,var(--surface));border-color:color-mix(in srgb,var(--warn) 50%,var(--line))}
+.quota .card.qs-full{background:color-mix(in srgb,var(--bad) 10%,var(--surface));border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.quota .card.qs-over{background:color-mix(in srgb,var(--bad) 20%,var(--surface));border-color:var(--bad)}
+.qs-near .qbar i{background:#ca8a04} .qs-warn .qbar i{background:var(--warn)} .qs-full .qbar i,.qs-over .qbar i{background:var(--bad)}
+.qchip{display:inline-block;margin-top:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;background:var(--muted)}
+.qs-near .qchip{background:#ca8a04} .qs-warn .qchip{background:var(--warn)} .qs-full .qchip{background:var(--bad)} .qs-over .qchip{background:var(--bad)}
+.qdot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;border:1px solid var(--line)}
+.qdot.qs-near{background:#ca8a04} .qdot.qs-warn{background:var(--warn)} .qdot.qs-full{background:color-mix(in srgb,var(--bad) 55%,#fff)} .qdot.qs-over{background:var(--bad)}
 .editbox{border:1px solid var(--accent);border-radius:10px;padding:16px;background:var(--surface)}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px);box-shadow:0 6px 24px rgb(0 0 0 / .2)}
 .skel{height:14px;border-radius:4px;background:var(--soft);margin:8px 0}
@@ -552,18 +560,20 @@ function vLeave(){
     const capTxt = cap === Infinity ? 'ลาได้ตามจริง' : d.per === 'event' ? `ไม่เกิน ${cap} วัน/ครั้ง` : `เหลือ ${Math.max(0, cap - u[k].used)} จาก ${cap} วัน`;
     const payTxt = (+c.pay||0) === 0 || paid === 0 ? 'ไม่ได้ค่าจ้าง' : (paid === Infinity ? 'ได้ค่าจ้างทุกวันที่ลา' : `ได้ค่าจ้างไม่เกิน ${paid} วัน/${per}`) + ((+c.pay||0) < 100 ? ` (${+c.pay}%)` : '');
     const pct = d.per === 'year' && cap !== Infinity && cap > 0 ? Math.min(100, u[k].used/cap*100) : null;
-    return `<div class="card"><div class="row between" style="gap:6px"><span class="small" style="font-weight:600">${d.n}</span><span class="law">${d.law}</span></div>
+    const qs = quotaState(k, u[k]);
+    return `<div class="card ${qs ? 'qs-' + qs.lvl : ''}"><div class="row between" style="gap:6px"><span class="small" style="font-weight:600">${d.n}</span><span class="law">${d.law}</span></div>
       <div class="mono" style="font-size:22px">${u[k].used}<span class="small muted"> วัน</span></div>
       <div class="small muted">${capTxt}${u[k].pending ? ` · รออนุมัติ ${u[k].pending}` : ''}</div>
       <div class="small muted">${payTxt}${unpaidBy[k] ? ` · ไม่ได้ค่าจ้างแล้ว ${unpaidBy[k]} วัน` : ''}</div>
-      ${pct !== null ? `<div class="qbar ${u[k].used >= cap ? 'full' : ''}"><i style="width:${pct}%"></i></div>` : ''}${d.per === 'year' && cap !== Infinity && u[k].used >= cap ? `<span class="chip bad" style="margin-top:6px">${u[k].used > cap ? 'เกินสิทธิ์' : 'ใช้สิทธิ์ครบแล้ว'}</span>` : ''}</div>`;
+      ${pct !== null ? `<div class="qbar"><i style="width:${pct}%"></i></div>` : ''}${qs ? `<span class="qchip">${qs.label}</span>` : ''}</div>`;
   }).join('');
   const items = Object.entries(lvY.items || {}).sort((a,b) => (b[1].from||'').localeCompare(a[1].from||''));
   const td = dKey(Date.now());
   return `
   <section class="list"><div class="row between"><div><h2>สิทธิ์การลา${fyLabel(fy)}</h2><p class="sub">${fyRange(fy)}</p></div>
     ${fys.length > 1 ? `<select id="myFy" style="width:auto">${fys.map(f => `<option value="${f}" ${f === fy ? 'selected' : ''}>${fyLabel(f)}</option>`).join('')}</select>` : ''}</div>
-    <p class="sub" style="margin:0">ตาม พ.ร.บ.คุ้มครองแรงงาน รวมสิทธิ์ใหม่ฉบับที่ 9 พ.ศ. 2568 · ลาคลอดและลาดูแลบุตรนับรวมวันหยุด ประเภทอื่นนับเฉพาะวันทำงาน</p><div class="quota">${q}</div></section>
+    <p class="sub" style="margin:0">ตาม พ.ร.บ.คุ้มครองแรงงาน รวมสิทธิ์ใหม่ฉบับที่ 9 พ.ศ. 2568 · ลาคลอดและลาดูแลบุตรนับรวมวันหยุด ประเภทอื่นนับเฉพาะวันทำงาน</p><div class="quota">${q}</div>
+    <div class="row small muted" style="gap:14px"><span><i class="qdot qs-near"></i> ใกล้ครบ (เหลือไม่เกิน 1 วัน)</span><span><i class="qdot qs-warn"></i> ระวัง (วันได้ค่าจ้างหมด / ใบที่รออยู่จะเกิน)</span><span><i class="qdot qs-full"></i> ครบสิทธิ์</span><span><i class="qdot qs-over"></i> เกินสิทธิ์</span></div></section>
   <section class="card">
     <h3>ยื่นใบลา</h3>
     <form id="fLeave" class="list" style="margin-top:12px">
@@ -653,6 +663,17 @@ const tdCount = c => c && c.days ? `<b>${c.days}</b> <span class="muted">วั�
 function fyChoices(){
   const set = new Set([S.year]); for (const per of Object.values(S.lv)) for (const fy of Object.keys(per || {})) if (Object.keys((per[fy] && per[fy].items) || {}).length) set.add(fy);
   return [...set].sort().reverse();
+}
+/* สถานะสิทธิ์รายปีของประเภทการลา k จากยอดใช้ {used, pending} · null = ปกติ */
+function quotaState(k, x){
+  if (ldef(k).per !== 'year' || k === 'other' || !x) return null;
+  const c = lcfg(k), cap = lim(c.cap), paid = lim(c.paid);
+  if (cap !== Infinity && x.used > cap) return {lvl:'over', label:`เกินสิทธิ์ ${x.used - cap} วัน`};
+  if (cap !== Infinity && x.used >= cap) return {lvl:'full', label:'ใช้สิทธิ์ครบแล้ว'};
+  if (paid !== Infinity && paid > 0 && x.used >= paid) return {lvl:'warn', label:'วันได้ค่าจ้างหมดแล้ว'};
+  if (cap !== Infinity && x.used + x.pending > cap) return {lvl:'warn', label:'ถ้าอนุมัติใบที่รออยู่จะเกินสิทธิ์'};
+  if (cap !== Infinity && x.used > 0 && cap - x.used <= 1) return {lvl:'near', label:`ใกล้ครบ เหลือ ${cap - x.used} วัน`};
+  return null;
 }
 /* แจ้งเตือนสิทธิ์การลา: ใครใช้สิทธิ์รายปีครบ/เกิน หรือวันได้ค่าจ้างหมดแล้ว (นับเฉพาะใบที่อนุมัติแล้ว) */
 function quotaAlerts(fy, emps){
@@ -803,7 +824,7 @@ function vEmps(){
   const rows = list.map(e => { useSched(e.id); const sc = sch(); const j = e.joinedAt ? dKey(e.joinedAt) : '';
     return `<tr class="${S.empEdit===e.id?'sel':''}"><td>${esc(fullName(e) || '–')}</td><td>${esc(e.team||'–')}</td><td class="small muted">${esc(e.email||'')}</td>
       <td class="num">${esc(sc.start)}–${esc(sc.end)}</td><td>${daysTxt(sc.workDays)}</td><td class="num">${+sc.breakMin}</td>
-      <td>${sc.custom ? '<span class="chip info">เฉพาะคน</span>' : '<span class="chip">มาตรฐาน</span>'}${S.admins.includes(e.email) || OWNER_LIST.includes(e.email) ? ' <span class="chip stamp">ผู้ดูแล</span>' : ''}</td>
+      <td>${sc.custom ? '<span class="chip info">เฉพาะคน</span>' : '<span class="chip">มาตรฐาน</span>'}${(e.notifyTo||[]).length ? ` <span class="chip" title="${esc(e.notifyTo.map(name).join(', '))}">✉ ${e.notifyTo.length}</span>` : ''}${S.admins.includes(e.email) || OWNER_LIST.includes(e.email) ? ' <span class="chip stamp">ผู้ดูแล</span>' : ''}</td>
       <td class="small muted">${j ? thDate(j) : ''}</td>
       <td><button class="btn sm ${S.empEdit===e.id?'primary':''}" data-act="editEmp" data-uid="${e.id}">แก้ไข</button></td></tr>`; }).join('');
   return `${vPendingEmps()}<div class="row between"><div><h2>รายชื่อพนักงาน</h2><p class="sub">ลงทะเบียนแล้ว ${S.emps.length} คน · กำหนดเวลาเข้า-ออกงานแยกรายคนได้</p></div>
@@ -811,6 +832,18 @@ function vEmps(){
   ${S.empEdit && S.emps.some(e => e.id === S.empEdit) ? vEmpForm(S.empEdit) : ''}
   <div class="tbl"><table><thead><tr><th>ชื่อ-นามสกุล</th><th>ทีม</th><th>อีเมล</th><th class="num">เวลางาน</th><th>วันทำงาน</th><th class="num">พัก (นาที)</th><th>รูปแบบ</th><th>ลงทะเบียน</th><th></th></tr></thead>
   <tbody>${rows || `<tr><td colspan="9" class="muted">ไม่พบพนักงานที่ตรงกับการค้นหา</td></tr>`}</tbody></table></div>`;
+}
+/* ผู้รับอีเมลใบลาของพนักงานคนนี้: เลือกจากผู้ดูแลและพนักงานในระบบ · ไม่ติ๊ก = ใช้ผู้รับตามแท็บตั้งค่า */
+function empNotifyPick(e){
+  const mine = e.notifyTo || [];
+  const admins = [...new Set([...OWNER_LIST, ...S.admins])];
+  const others = S.emps.filter(x => x.email && !admins.includes(x.email)).sort((a, b) => (a.team||'').localeCompare(b.team||'', 'th') || fullName(a).localeCompare(fullName(b), 'th'));
+  const box = (em, label) => `<label class="chk"><input type="checkbox" class="mNotify" value="${esc(em)}" ${mine.includes(em) ? 'checked' : ''}> ${label}</label>`;
+  return `<details class="card list" ${mine.length ? 'open' : ''}><summary><b>ผู้รับอีเมลเมื่อคนนี้ยื่นใบลา</b> <span class="small muted">· ${mine.length ? `เลือกไว้ ${mine.length} คน` : 'ใช้ตามแท็บตั้งค่า'}</span></summary>
+    <p class="small muted" style="margin:0">ไม่ติ๊กใครเลย = ส่งตามผู้รับในแท็บตั้งค่า · ติ๊กแล้ว = ใบลาของคนนี้ส่งถึงเฉพาะคนที่ติ๊ก (เช่น หัวหน้าทีม) ผู้รับเห็นชื่อ วันลา และเหตุผลการลา</p>
+    <div class="small" style="font-weight:600">ผู้ดูแล</div><div class="row">${admins.map(em => box(em, `${esc(name(em))}${name(em) !== em ? ` <span class="muted">${esc(em)}</span>` : ''}`)).join('')}</div>
+    ${others.length ? `<div class="small" style="font-weight:600">พนักงาน</div><div class="row" style="max-height:180px;overflow:auto">${others.map(x => box(x.email, `${esc(fullName(x) || x.email)} <span class="muted">${esc(x.team||'')}</span>`)).join('')}</div>` : ''}
+  </details>`;
 }
 function vEmpForm(uid){
   const e = empInfo(uid); useSched(uid); const sc = sch(); const c = S.cfg;
@@ -831,6 +864,7 @@ function vEmpForm(uid){
       <div><div class="small muted" style="margin-bottom:6px">วันทำงาน</div><div class="row">${DOWS.map((d,i) => `<label class="chk"><input type="checkbox" id="mW${i}" data-fresh="${uid}" ${sc.workDays.includes(i)?'checked':''}> ${d}</label>`).join('')}</div></div>
       <p class="small muted" style="margin:0">ถ้าเวลาเลิกงานน้อยกว่าเวลาเข้างาน ระบบถือเป็นกะข้ามคืน เช่น 20:00–08:00</p>
     </div>
+    ${empNotifyPick(e)}
     <div class="row between"><div class="row"><button class="btn primary" type="submit">บันทึก</button><button class="btn ghost" type="button" data-act="closeEmp">ยกเลิก</button></div>
       <button class="btn sm bad" type="button" data-act="removeEmp">นำออกจากรายชื่อ</button></div>
   </form>`;
@@ -1024,7 +1058,7 @@ function vSettings(){
         <option value="over" ${c.notify === 'over' ? 'selected' : ''}>เฉพาะใบลาที่เกินสิทธิ์หรือไม่ได้ค่าจ้าง</option>
         <option value="off" ${c.notify === 'off' ? 'selected' : ''}>ปิด ไม่ส่งอีเมล</option>
       </select></label>
-    <div class="list" style="gap:6px"><span class="small" style="font-weight:600">ผู้รับอีเมล</span>
+    <div class="list" style="gap:6px"><span class="small" style="font-weight:600">ผู้รับอีเมล (ค่าเริ่มต้น · ตั้งแยกรายคนได้ที่แท็บพนักงาน › แก้ไข)</span>
       ${[...new Set([...OWNER_LIST, ...S.admins])].map(e => `<label class="chk"><input type="checkbox" class="sNotifyTo" value="${esc(e)}" ${!Array.isArray(c.notifyTo) || c.notifyTo.includes(e) ? 'checked' : ''}> ${esc(e)}${S.emps.some(x => x.email === e) ? ` <span class="muted">· ${esc(name(e))}</span>` : ''}${OWNER_LIST.includes(e) ? ' <span class="chip">ผู้ดูแลหลัก</span>' : ''}</label>`).join('')}</div>
     <p class="small muted" style="margin:0">ติ๊กทุกคน = ผู้ดูแลที่เพิ่มภายหลังได้รับอีเมลอัตโนมัติ · ติ๊กบางคน = ส่งเฉพาะคนที่เลือก ผู้ดูแลที่เพิ่มใหม่ต้องมาติ๊กเพิ่มเอง · ส่งจาก Gmail ของเจ้าของระบบ · บัญชี Gmail ส่งได้รวม 100 ผู้รับต่อวัน ถ้าโควตาหมด ระบบยังรับใบลาตามปกติ แต่ไม่ส่งอีเมลจนถึงวันถัดไป · ใบลาที่ผู้ดูแลบันทึกแทนจะไม่ส่งอีเมล</p>
   </section>
@@ -1377,9 +1411,10 @@ document.addEventListener('submit', async ev => {
         if (!wd.length) return toast('เลือกวันทำงานอย่างน้อย 1 วัน');
         sched = {start:$('#mStart').value, end:$('#mEnd').value, breakMin:Math.max(0, +$('#mBreak').value || 0), workDays:wd};
       }
-      await api('updateEmp', {email:S.empEdit, first, last, team, sched});
+      const notifyTo = [...document.querySelectorAll('.mNotify')].filter(x => x.checked).map(x => x.value);
+      await api('updateEmp', {email:S.empEdit, first, last, team, sched, notifyTo});
       const e = S.emps.find(x => x.id === S.empEdit);
-      if (e){ Object.assign(e, {first, last, team}); for (const k of ['start','end','breakMin','workDays']) delete e[k]; if (sched) Object.assign(e, sched); }
+      if (e){ Object.assign(e, {first, last, team, notifyTo}); for (const k of ['start','end','breakMin','workDays']) delete e[k]; if (sched) Object.assign(e, sched); }
       S.empEdit = null; toast('บันทึกข้อมูลพนักงานแล้ว'); render();
     }
     if (f.id === 'fCfg'){
