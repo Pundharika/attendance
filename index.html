@@ -1018,13 +1018,15 @@ function vSettings(){
     <p class="small muted" style="margin:0">ปิดอยู่: พนักงานเห็นเฉพาะแท็บลางาน และระบบไม่รับการลงเวลา · เปิด: เพิ่มแท็บลงเวลา วันนี้ และรายงานชั่วโมงทำงาน ข้อมูลการลาเดิมยังอยู่ครบ</p>
   </section>
   <section class="card list"><h3>อีเมลแจ้งผู้ดูแล</h3>
-    <label class="f" style="max-width:420px">ส่งอีเมลถึงผู้ดูแลทุกคนเมื่อพนักงานยื่นใบลา
+    <label class="f" style="max-width:420px">ส่งอีเมลเมื่อพนักงานยื่นใบลา
       <select id="sNotify">
         <option value="all" ${(c.notify || 'all') === 'all' ? 'selected' : ''}>ทุกใบลาใหม่ (ใบที่เกินสิทธิ์มีคำเตือนในหัวข้อ)</option>
         <option value="over" ${c.notify === 'over' ? 'selected' : ''}>เฉพาะใบลาที่เกินสิทธิ์หรือไม่ได้ค่าจ้าง</option>
         <option value="off" ${c.notify === 'off' ? 'selected' : ''}>ปิด ไม่ส่งอีเมล</option>
       </select></label>
-    <p class="small muted" style="margin:0">ส่งจาก Gmail ของเจ้าของระบบถึงผู้ดูแลหลักและผู้ดูแลทุกคนในรายชื่อด้านล่าง · บัญชี Gmail ส่งได้รวม 100 ผู้รับต่อวัน ถ้าโควตาหมด ระบบยังรับใบลาตามปกติ แต่ไม่ส่งอีเมลจนถึงวันถัดไป · ใบลาที่ผู้ดูแลบันทึกแทนจะไม่ส่งอีเมล</p>
+    <div class="list" style="gap:6px"><span class="small" style="font-weight:600">ผู้รับอีเมล</span>
+      ${[...new Set([...OWNER_LIST, ...S.admins])].map(e => `<label class="chk"><input type="checkbox" class="sNotifyTo" value="${esc(e)}" ${!Array.isArray(c.notifyTo) || c.notifyTo.includes(e) ? 'checked' : ''}> ${esc(e)}${S.emps.some(x => x.email === e) ? ` <span class="muted">· ${esc(name(e))}</span>` : ''}${OWNER_LIST.includes(e) ? ' <span class="chip">ผู้ดูแลหลัก</span>' : ''}</label>`).join('')}</div>
+    <p class="small muted" style="margin:0">ติ๊กทุกคน = ผู้ดูแลที่เพิ่มภายหลังได้รับอีเมลอัตโนมัติ · ติ๊กบางคน = ส่งเฉพาะคนที่เลือก ผู้ดูแลที่เพิ่มใหม่ต้องมาติ๊กเพิ่มเอง · ส่งจาก Gmail ของเจ้าของระบบ · บัญชี Gmail ส่งได้รวม 100 ผู้รับต่อวัน ถ้าโควตาหมด ระบบยังรับใบลาตามปกติ แต่ไม่ส่งอีเมลจนถึงวันถัดไป · ใบลาที่ผู้ดูแลบันทึกแทนจะไม่ส่งอีเมล</p>
   </section>
   <section class="card list"><h3>เวลางาน</h3>
     <p class="small muted" style="margin:0">วันทำงานใช้นับจำนวนวันลา ส่วนเวลาเข้า-เลิกงาน ผ่อนผันสาย และโอที ใช้เมื่อเปิดการลงเวลา</p>
@@ -1384,7 +1386,10 @@ document.addEventListener('submit', async ev => {
       const wd = DOWS.map((_,i) => $('#sW'+i).checked ? i : -1).filter(i => i >= 0);
       const num = id => { const v = $('#'+id).value.trim(); return v === '' ? null : Math.max(0, +v || 0); };
       const leave = {}; for (const k of Object.keys(LV)) leave[k] = {cap:num('sLc_'+k), paid:num('sLp_'+k), pay:Math.min(100, num('sLr_'+k) ?? 100)};
-      const cfg = {attendance:$('#sAtt').checked, notify:$('#sNotify').value, start:$('#sStart').value, end:$('#sEnd').value, breakMin:+$('#sBreak').value||0, graceMin:+$('#sGrace').value||0, otMin:+$('#sOt').value||0, workDays:wd, leave, holidays:$('#sHol').value.slice(0,8000)};
+      const nAll = [...document.querySelectorAll('.sNotifyTo')], nOn = nAll.filter(x => x.checked).map(x => x.value);
+      if ($('#sNotify').value !== 'off' && nAll.length && !nOn.length) return toast('เลือกผู้รับอีเมลอย่างน้อย 1 คน หรือเลือก "ปิด ไม่ส่งอีเมล"');
+      const nTo = nOn.length === nAll.length ? null : nOn;
+      const cfg = {attendance:$('#sAtt').checked, notify:$('#sNotify').value, notifyTo:nTo, start:$('#sStart').value, end:$('#sEnd').value, breakMin:+$('#sBreak').value||0, graceMin:+$('#sGrace').value||0, otMin:+$('#sOt').value||0, workDays:wd, leave, holidays:$('#sHol').value.slice(0,8000)};
       await api('saveCfg', {cfg}); S.cfg = mergeCfg(cfg); parseHol(); renderHeader();
       toast('บันทึกการตั้งค่าแล้ว'); render();
     }
