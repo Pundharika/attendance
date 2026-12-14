@@ -182,6 +182,8 @@ tr.sel td{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .quota{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .qbar{height:6px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:8px}
 .qbar i{display:block;height:100%;background:var(--accent)}
+.qalert{border-left:4px solid var(--warn)} .qalert.bad{border-left-color:var(--bad)} .qalert.ok{border-left-color:var(--ok);padding:10px 14px}
+.qbar.full i{background:var(--bad)}
 .editbox{border:1px solid var(--accent);border-radius:10px;padding:16px;background:var(--surface)}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px);box-shadow:0 6px 24px rgb(0 0 0 / .2)}
 .skel{height:14px;border-radius:4px;background:var(--soft);margin:8px 0}
@@ -554,7 +556,7 @@ function vLeave(){
       <div class="mono" style="font-size:22px">${u[k].used}<span class="small muted"> วัน</span></div>
       <div class="small muted">${capTxt}${u[k].pending ? ` · รออนุมัติ ${u[k].pending}` : ''}</div>
       <div class="small muted">${payTxt}${unpaidBy[k] ? ` · ไม่ได้ค่าจ้างแล้ว ${unpaidBy[k]} วัน` : ''}</div>
-      ${pct !== null ? `<div class="qbar"><i style="width:${pct}%"></i></div>` : ''}</div>`;
+      ${pct !== null ? `<div class="qbar ${u[k].used >= cap ? 'full' : ''}"><i style="width:${pct}%"></i></div>` : ''}${d.per === 'year' && cap !== Infinity && u[k].used >= cap ? `<span class="chip bad" style="margin-top:6px">${u[k].used > cap ? 'เกินสิทธิ์' : 'ใช้สิทธิ์ครบแล้ว'}</span>` : ''}</div>`;
   }).join('');
   const items = Object.entries(lvY.items || {}).sort((a,b) => (b[1].from||'').localeCompare(a[1].from||''));
   const td = dKey(Date.now());
@@ -652,6 +654,39 @@ function fyChoices(){
   const set = new Set([S.year]); for (const per of Object.values(S.lv)) for (const fy of Object.keys(per || {})) if (Object.keys((per[fy] && per[fy].items) || {}).length) set.add(fy);
   return [...set].sort().reverse();
 }
+/* แจ้งเตือนสิทธิ์การลา: ใครใช้สิทธิ์รายปีครบ/เกิน หรือวันได้ค่าจ้างหมดแล้ว (นับเฉพาะใบที่อนุมัติแล้ว) */
+function quotaAlerts(fy, emps){
+  const out = [];
+  for (const e of emps){
+    useSched(e.id); const lv = (S.lv[e.id]||{})[fy], ap = (S.apv[e.id]||{})[fy]; const u = usage(lv, ap);
+    for (const k of Object.keys(LV)){
+      if (ldef(k).per !== 'year' || k === 'other') continue;
+      const c = lcfg(k), cap = lim(c.cap), paid = lim(c.paid), x = u[k] || {used:0, pending:0};
+      if (!x.used && !x.pending) continue;
+      let lvl = null, msg = '';
+      if (cap !== Infinity && x.used > cap){ lvl = 'bad'; msg = `เกินสิทธิ์ ${x.used - cap} วัน (ใช้ ${x.used} จาก ${cap})`; }
+      else if (cap !== Infinity && x.used >= cap){ lvl = 'bad'; msg = `ครบสิทธิ์แล้ว (${x.used} จาก ${cap} วัน)`; }
+      else if (paid !== Infinity && paid > 0 && x.used >= paid){ lvl = 'warn'; msg = `ใช้วันได้ค่าจ้างครบ ${paid} วันแล้ว ลาต่อไม่ได้ค่าจ้าง (ใช้ ${x.used} วัน)`; }
+      else if (cap !== Infinity && x.used + x.pending > cap){ lvl = 'warn'; msg = `ถ้าอนุมัติใบที่รออยู่ ${x.pending} วัน จะเกินสิทธิ์ (ใช้แล้ว ${x.used} จาก ${cap})`; }
+      else if (cap !== Infinity && cap - x.used <= 1){ lvl = 'info'; msg = `ใกล้ครบ เหลือ ${cap - x.used} วัน (ใช้ ${x.used} จาก ${cap})`; }
+      if (lvl) out.push({e, k, lvl, msg});
+    }
+  }
+  const rank = {bad:0, warn:1, info:2};
+  return out.sort((a, b) => rank[a.lvl] - rank[b.lvl] || fullName(a.e).localeCompare(fullName(b.e), 'th'));
+}
+function quotaAlertBlock(fy, emps){
+  const list = quotaAlerts(fy, emps);
+  if (!list.length) return `<section class="card qalert ok"><b>แจ้งเตือนสิทธิ์การลา${fyLabel(fy)}</b> <span class="small muted">· ยังไม่มีใครใช้สิทธิ์ลาครบ</span></section>`;
+  const n = l => list.filter(x => x.lvl === l).length;
+  const lab = {bad:'ครบ/เกินสิทธิ์', warn:'ต้องระวัง', info:'ใกล้ครบ'};
+  return `<section class="card qalert ${n('bad') ? 'bad' : 'warn'} list" role="alert"><div class="row between"><b>⚠️ แจ้งเตือนสิทธิ์การลา${fyLabel(fy)}</b>
+    <span class="chips">${['bad','warn','info'].filter(n).map(l => `<span class="chip ${l === 'info' ? '' : l}">${lab[l]} ${n(l)}</span>`).join('')}</span></div>
+    <div class="tbl"><table><thead><tr><th>ชื่อ-นามสกุล</th><th>ทีม</th><th>ประเภทการลา</th><th>สถานะสิทธิ์</th></tr></thead><tbody>
+    ${list.map(x => `<tr><td>${esc(fullName(x.e) || name(x.e.id))}</td><td>${esc(x.e.team||'–')}</td><td>${esc(LV[x.k].n)}</td>
+      <td><span class="chip ${x.lvl === 'info' ? '' : x.lvl}">${x.lvl === 'bad' ? 'ครบสิทธิ์' : x.lvl === 'warn' ? 'ระวัง' : 'ใกล้ครบ'}</span> <span class="small">${esc(x.msg)}</span></td></tr>`).join('')}
+    </tbody></table></div><p class="small muted" style="margin:0">นับเฉพาะสิทธิ์รายปี (ลาป่วย ลากิจ ลาพักร้อน ลารับราชการทหาร) จากใบลาที่อนุมัติแล้ว · ลาคลอด/ลาทำหมัน/ลาดูแลบุตร/ลาช่วยภริยาคลอด เป็นสิทธิ์รายครั้ง ตรวจตอนอนุมัติแต่ละใบ</p></section>`;
+}
 function vLeaveReport(){
   if (!S.emps.length) return noEmps();
   const r = rpState(), p = rpPeriod();
@@ -668,7 +703,8 @@ function vLeaveReport(){
   const monthTable = p.months.length > 1 ? `<section class="list"><h3>แยกรายเดือน</h3>
     <div class="tbl"><table><thead><tr><th>ชื่อ-นามสกุล</th><th>ทีม</th>${p.months.map(m => `<th class="num">${thMonth(m).replace(/ \d+$/, '')}</th>`).join('')}<th class="num">รวม</th></tr></thead>
     <tbody>${stats.map(({e, st}) => `<tr><td>${esc(name(e.id))}</td><td>${esc(e.team||'–')}</td>${p.months.map(m => `<td class="num">${tdCount(st.byMonth[m])}</td>`).join('')}<td class="num">${tdCount(st.times ? {times:st.times, days:st.days} : null)}</td></tr>`).join('')}</tbody></table></div></section>` : '';
-  return `<div class="row between"><div><h2>${p.title}</h2><p class="sub">${p.sub} · นับเฉพาะใบลาที่อนุมัติแล้ว · 1 ใบลา = 1 ครั้ง</p></div>
+  return `${quotaAlertBlock(p.fy, shown())}
+  <div class="row between"><div><h2>${p.title}</h2><p class="sub">${p.sub} · นับเฉพาะใบลาที่อนุมัติแล้ว · 1 ใบลา = 1 ครั้ง</p></div>
     <div class="row">${teamFilter()}<button class="btn sm" data-act="csv" data-kind="lsum">ส่งออกสรุป CSV</button></div></div>
   <div class="row">${seg('month','รายเดือน')}${seg('half','6 เดือน')}${seg('year','ทั้งปีงบประมาณ')}
     <select id="rpFy" style="width:auto">${fyChoices().map(f => `<option value="${f}" ${f === r.fy ? 'selected' : ''}>${fyLabel(f)}</option>`).join('')}</select>${pick}</div>
@@ -932,7 +968,8 @@ function vApprove(){
       ${x.s==='pending' ? `<div class="small" style="color:${over ? 'var(--bad)' : 'var(--muted)'}">${capLine}${over ? ` · เกินสิทธิ์ ${over} วัน` : ''}</div>
         <input id="an_${x.lid}" maxlength="160" placeholder="ข้อความถึงพนักงาน (ไม่บังคับ)" style="margin-top:8px;max-width:420px">` : decidedBy(x.a, x.s)}</div>
       <div class="row">${x.s==='pending' ? `<button class="btn sm ok" data-act="decide" data-st="approved" data-uid="${x.uid}" data-lid="${x.lid}">อนุมัติ</button><button class="btn sm bad" data-act="decide" data-st="rejected" data-uid="${x.uid}" data-lid="${x.lid}">ไม่อนุมัติ</button>` : `${stChip(x.s)}<button class="btn sm ghost" data-act="delLeave" data-uid="${x.uid}" data-fy="${x.fy}" data-lid="${x.lid}" title="ลบใบลานี้ออกจากระบบ">ลบ</button>`}</div></div>`; };
-  return `<div class="row between"><div><h2>รออนุมัติ</h2><p class="sub">ใบลาทุกปีงบประมาณ</p></div><div class="row">
+  return `${quotaAlertBlock(S.year, S.emps)}
+  <div class="row between"><div><h2>รออนุมัติ</h2><p class="sub">ใบลาทุกปีงบประมาณ</p></div><div class="row">
     <button class="btn sm ${S.addLeave ? '' : 'primary'}" data-act="addLeave">${S.addLeave ? 'ปิดฟอร์ม' : '＋ บันทึกการลาแทนพนักงาน'}</button>
     <button class="btn sm" data-act="refresh">${S.adminLoading?'กำลังโหลด…':'โหลดข้อมูลล่าสุด'}</button></div></div>
   ${S.addLeave ? vAdminLeaveForm() : ''}
@@ -979,6 +1016,15 @@ function vSettings(){
   <section class="card list"><h3>การลงเวลาเข้า-ออกงาน</h3>
     <label class="chk"><input type="checkbox" id="sAtt" ${c.attendance?'checked':''}> เปิดใช้การลงเวลาเข้า-ออกงาน</label>
     <p class="small muted" style="margin:0">ปิดอยู่: พนักงานเห็นเฉพาะแท็บลางาน และระบบไม่รับการลงเวลา · เปิด: เพิ่มแท็บลงเวลา วันนี้ และรายงานชั่วโมงทำงาน ข้อมูลการลาเดิมยังอยู่ครบ</p>
+  </section>
+  <section class="card list"><h3>อีเมลแจ้งผู้ดูแล</h3>
+    <label class="f" style="max-width:420px">ส่งอีเมลถึงผู้ดูแลทุกคนเมื่อพนักงานยื่นใบลา
+      <select id="sNotify">
+        <option value="all" ${(c.notify || 'all') === 'all' ? 'selected' : ''}>ทุกใบลาใหม่ (ใบที่เกินสิทธิ์มีคำเตือนในหัวข้อ)</option>
+        <option value="over" ${c.notify === 'over' ? 'selected' : ''}>เฉพาะใบลาที่เกินสิทธิ์หรือไม่ได้ค่าจ้าง</option>
+        <option value="off" ${c.notify === 'off' ? 'selected' : ''}>ปิด ไม่ส่งอีเมล</option>
+      </select></label>
+    <p class="small muted" style="margin:0">ส่งจาก Gmail ของเจ้าของระบบถึงผู้ดูแลหลักและผู้ดูแลทุกคนในรายชื่อด้านล่าง · บัญชี Gmail ส่งได้รวม 100 ผู้รับต่อวัน ถ้าโควตาหมด ระบบยังรับใบลาตามปกติ แต่ไม่ส่งอีเมลจนถึงวันถัดไป · ใบลาที่ผู้ดูแลบันทึกแทนจะไม่ส่งอีเมล</p>
   </section>
   <section class="card list"><h3>เวลางาน</h3>
     <p class="small muted" style="margin:0">วันทำงานใช้นับจำนวนวันลา ส่วนเวลาเข้า-เลิกงาน ผ่อนผันสาย และโอที ใช้เมื่อเปิดการลงเวลา</p>
@@ -1338,7 +1384,7 @@ document.addEventListener('submit', async ev => {
       const wd = DOWS.map((_,i) => $('#sW'+i).checked ? i : -1).filter(i => i >= 0);
       const num = id => { const v = $('#'+id).value.trim(); return v === '' ? null : Math.max(0, +v || 0); };
       const leave = {}; for (const k of Object.keys(LV)) leave[k] = {cap:num('sLc_'+k), paid:num('sLp_'+k), pay:Math.min(100, num('sLr_'+k) ?? 100)};
-      const cfg = {attendance:$('#sAtt').checked, start:$('#sStart').value, end:$('#sEnd').value, breakMin:+$('#sBreak').value||0, graceMin:+$('#sGrace').value||0, otMin:+$('#sOt').value||0, workDays:wd, leave, holidays:$('#sHol').value.slice(0,8000)};
+      const cfg = {attendance:$('#sAtt').checked, notify:$('#sNotify').value, start:$('#sStart').value, end:$('#sEnd').value, breakMin:+$('#sBreak').value||0, graceMin:+$('#sGrace').value||0, otMin:+$('#sOt').value||0, workDays:wd, leave, holidays:$('#sHol').value.slice(0,8000)};
       await api('saveCfg', {cfg}); S.cfg = mergeCfg(cfg); parseHol(); renderHeader();
       toast('บันทึกการตั้งค่าแล้ว'); render();
     }
